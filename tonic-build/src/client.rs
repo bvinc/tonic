@@ -295,18 +295,25 @@ fn generate_client_streaming<T: Service>(
     let method_name = method.identifier();
 
     quote! {
-        pub async fn #ident(
+        pub fn #ident(
             &mut self,
             request: impl tonic::IntoStreamingRequest<Message = #request>
-        ) -> std::result::Result<tonic::Response<#response>, tonic::Status> {
-            self.inner.ready().await.map_err(|e| {
-                tonic::Status::unknown(format!("Service was not ready: {}", e.into()))
-            })?;
+        ) -> impl std::future::Future<Output = std::result::Result<tonic::Response<#response>, tonic::Status>> + std::marker::Send + '_
+        where
+            T: std::marker::Send,
+            T::Future: std::marker::Send,
+        {
             let codec = #codec_name::default();
             let path = http::uri::PathAndQuery::from_static(#path);
             let mut req = request.into_streaming_request();
             req.extensions_mut().insert(GrpcMethod::new(#service_name, #method_name));
-            self.inner.client_streaming(req, path, codec).await
+            let inner = &mut self.inner;
+            async move {
+                inner.ready().await.map_err(|e| {
+                    tonic::Status::unknown(format!("Service was not ready: {}", e.into()))
+                })?;
+                inner.client_streaming(req, path, codec).await
+            }
         }
     }
 }
@@ -326,18 +333,25 @@ fn generate_streaming<T: Service>(
     let method_name = method.identifier();
 
     quote! {
-        pub async fn #ident(
+        pub fn #ident(
             &mut self,
             request: impl tonic::IntoStreamingRequest<Message = #request>
-        ) -> std::result::Result<tonic::Response<tonic::codec::Streaming<#response>>, tonic::Status> {
-            self.inner.ready().await.map_err(|e| {
-                tonic::Status::unknown(format!("Service was not ready: {}", e.into()))
-            })?;
+        ) -> impl std::future::Future<Output = std::result::Result<tonic::Response<tonic::codec::Streaming<#response>>, tonic::Status>> + std::marker::Send + '_
+        where
+            T: std::marker::Send,
+            T::Future: std::marker::Send,
+        {
             let codec = #codec_name::default();
             let path = http::uri::PathAndQuery::from_static(#path);
             let mut req = request.into_streaming_request();
             req.extensions_mut().insert(GrpcMethod::new(#service_name,#method_name));
-            self.inner.streaming(req, path, codec).await
+            let inner = &mut self.inner;
+            async move {
+                inner.ready().await.map_err(|e| {
+                    tonic::Status::unknown(format!("Service was not ready: {}", e.into()))
+                })?;
+                inner.streaming(req, path, codec).await
+            }
         }
     }
 }
